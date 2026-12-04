@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Collect an identified SEC sample. Never replace good data on failure."""
+from http.client import IncompleteRead
 import gzip
 import hashlib
 from urllib.error import HTTPError, URLError
@@ -216,7 +217,7 @@ def fetch(url):
     for attempt in range(3):
         try:
             return fetch_once(url)
-        except (HTTPError, URLError, TimeoutError, ConnectionError) as error:
+        except (HTTPError, URLError, TimeoutError, ConnectionError, IncompleteRead) as error:
             if attempt == 2 or (isinstance(error, HTTPError) and error.code not in (500, 502, 503, 504)):
                 raise
             delay = 5 * (2 ** attempt)
@@ -233,6 +234,9 @@ def fetch_once(url):
     request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     with urlopen(request, timeout=90) as response:
         content = response.read(40_000_001)
+        expected = response.headers.get("Content-Length")
+        if expected and len(content) < min(int(expected), 40_000_001):
+            raise IncompleteRead(content, int(expected) - len(content))
         if len(content) > 40_000_000:
             raise ValueError("SEC response exceeded the collection size limit")
     return json.loads(content), {"url": url, "sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content)}

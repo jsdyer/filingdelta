@@ -1,5 +1,6 @@
 import test from 'node:test';
 import fs from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
 import { periodsFor, difference, durationDays, periodType, csv, safeSourceURL, metricLabel, orderedMetrics } from '../web/model.mjs';
 const point=(overrides={})=>({start:'2024-01-01',end:'2024-12-31',unit:'CAD',value:100,filed:'2025-02-01',accession:'0000000001-25-000001',form:'40-F',...overrides});
@@ -27,7 +28,9 @@ test('SEC null IFRS labels stay usable when sorting and selecting Canadian compa
  const index=JSON.parse(fs.readFileSync(new URL('../data/index.json',import.meta.url)));
  const capture=JSON.parse(fs.readFileSync(new URL('../data/'+index.latest,import.meta.url)));
  for(const cik of ['0001000275','0001017413']) {
-  const company=capture.companies.find(c=>c.cik===cik);
+  const entry=capture.companies.find(c=>c.cik===cik);
+  const company=capture.schemaVersion===1?entry:
+    JSON.parse(gunzipSync(fs.readFileSync(new URL('../data/companies/'+entry.digest+'.bin',import.meta.url))));
   const metrics=orderedMetrics(company.metrics.map(m=>({...m,label:null})));
   assert.equal(metrics[0].id,'ifrs-full:Revenue');
   assert.equal(metricLabel(metrics[0]),'Revenue');
