@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import threading
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -37,6 +37,7 @@ def main():
                 page.locator('#companySearch').fill('Royal')
                 assert page.locator('[data-cik="0001000275"]').is_visible()
                 page.locator('[data-cik="0001000275"]').click()
+                expect(page.locator('#companyName')).to_have_text('Royal Bank of Canada')
                 assert page.locator('#companyName').inner_text() == 'Royal Bank of Canada'
                 assert page.locator('#unit').input_value() == 'CAD'
                 assert page.locator('#metric').input_value() == 'ifrs-full:Revenue'
@@ -57,9 +58,11 @@ def main():
                 assert page.locator('img').count() == 0
                 page.locator('#companySearch').fill('')
                 page.locator('[data-cik="0001017413"]').click()
+                expect(page.locator('#companyName')).to_have_text('Canadian Natural Resources')
                 assert page.locator('#unit').input_value() == 'CAD'
                 assert '/1017413/' in page.locator('#currentSource').get_attribute('href')
                 page.locator('[data-cik="0000320193"]').click()
+                expect(page.locator('#companyName')).to_have_text('Apple')
                 assert page.locator('#unit').input_value() == 'USD'
                 assert '/320193/' in page.locator('#currentSource').get_attribute('href')
                 page.locator('#metric').select_option('us-gaap:Assets')
@@ -71,6 +74,32 @@ def main():
                 page.set_viewport_size({"width": 390, "height": 844})
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 page.screenshot(path=str(screenshots / "mobile.png"), full_page=True)
+                page.locator('#companySearch').fill('RBC')
+                page.locator('#country').select_option('United States')
+                assert page.locator('.company-button').count() == 0
+                page.locator('#country').select_option('Canada')
+                page.locator('#companySearch').press('Enter')
+                expect(page.locator('#companyName')).to_have_text('Royal Bank of Canada')
+                assert 'cik=0001000275' in page.url
+                page.reload()
+                expect(page.locator('#companyName')).to_have_text('Royal Bank of Canada')
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                with page.expect_download() as download:
+                    page.locator('#exportJSON').click()
+                assert '0001000275' in download.value.suggested_filename
+                assert 'capture=' in page.locator('#companyLink').get_attribute('href')
+                if page.locator('[data-cik="0000868675"]').count():
+                    page.locator('#companySearch').fill('TELUS')
+                    page.locator('#companySearch').press('Enter')
+                    expect(page.locator('#companyName')).to_have_text('TELUS')
+                    assert '/868675/' in page.locator('#currentSource').get_attribute('href')
+                    page.locator('[data-example="RBC"]').click()
+                    expect(page.locator('#companyName')).to_have_text('Royal Bank of Canada')
+                options = page.locator('#capture option')
+                if options.count() > 1:
+                    page.locator('#capture').select_option(index=options.count()-1)
+                    expect(page.locator('#loadNote')).to_be_empty()
+                    expect(page.locator('#companyName')).to_have_text('Royal Bank of Canada')
                 assert not errors, errors
                 browser.close()
             print("Browser checks passed: project subpath, SEC data, company/concept/period/form filters, evidence, CSV and mobile layout")

@@ -85,6 +85,12 @@ class CollectionTests(unittest.TestCase):
                 self.assertEqual(current['companies'][-1]['tickers'], ['TEST7'])
                 self.assertEqual(archived_path.read_bytes(), original)
                 self.assertEqual(validate(root), 2)
+                # Seven files, even though the two directories reference thirteen entries.
+                records = list((root / 'data/companies').glob('*.bin'))
+                self.assertEqual(len(records), 7)
+                records[0].write_bytes(b'corrupt')
+                with self.assertRaisesRegex(ValueError, 'checksum'):
+                    validate(root)
                 before_failure = index_path.read_bytes()
                 with patch.object(collector, 'COMPANIES', companies + [('0000000008', 'Canada', 'Unavailable')]), patch.object(collector, 'fetch', side_effect=OSError('Source unavailable')):
                     with self.assertRaises(OSError):

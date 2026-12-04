@@ -21,21 +21,33 @@ jobs:
     concurrency:
       group: filingdelta-collection-${{ github.ref }}
       cancel-in-progress: false
-    timeout-minutes: 20
+    timeout-minutes: 45
     outputs:
       publish: ${{ steps.identity.outputs.publish }}
     steps:
       - uses: actions/checkout@v6
         with:
-          persist-credentials: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.refresh_data) }}
+          persist-credentials: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+      - name: Check whether the watchlist or collector changed
+        id: collect
+        env:
+          BEFORE: ${{ github.event.before }}
+          REFRESH: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.refresh_data) }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+            git fetch --no-tags --depth=1 origin "$BEFORE"
+            changes=$(git diff --name-only "$BEFORE" HEAD -- scripts/collect.py)
+            if [[ -n "$changes" ]]; then REFRESH=true; fi
+          fi
+          echo "enabled=$REFRESH" >> "$GITHUB_OUTPUT"
       - name: Refresh identified SEC sample
-        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.refresh_data)
+        if: steps.collect.outputs.enabled == 'true'
         run: python3 scripts/collect.py
       - name: Validate retained source data
         run: python3 scripts/validate_data.py
@@ -64,7 +76,7 @@ jobs:
       - name: Check application in a browser
         run: python3 tests/browser_smoke.py
       - name: Commit validated collection
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.refresh_data))
+        if: github.ref == 'refs/heads/main' && steps.collect.outputs.enabled == 'true'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

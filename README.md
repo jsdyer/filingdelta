@@ -3,7 +3,7 @@
 A public, browser-based SEC EDGAR explorer at [coolcode.ca/filingdelta/](https://coolcode.ca/filingdelta/). Compare reported financial periods, inspect different values reported for an identical period, and follow the original filings. No API key or financial account is needed.
 
 <!-- coolcode:guide -->
-Choose a company from the watchlist, then select a financial concept, currency and period basis. The ledger compares exact reported periods and links each value to its SEC filing; a changed value may reflect a recast or context difference, not necessarily a restatement. Daily captures retain selected standard financial facts from 2018 onward, not a complete company or filing universe.
+Search Canadian and US companies by name, ticker or SEC company number. Try RBC, select annual revenue in Canadian dollars and compare two years. Under “When the same figure changes”, open a year to see how different filings described that same period. A changed amount can reflect an accounting change or a correction. Coverage varies by company and collection date.
 <!-- /coolcode:guide -->
 
 ## What works
@@ -32,9 +32,9 @@ A changed value is a comparison signal, not an accounting conclusion. Recasts, c
 
 ## Refresh and retained history
 
-`.github/workflows/pages.yml` runs at **08:45 UTC daily**, on pushes/PRs and manually. Schedules may be delayed by GitHub. The visible capture time is the actual successful collection timestamp. Manual runs offer `refresh_data`; ordinary push and PR builds are offline.
+`.github/workflows/pages.yml` runs at **08:45 UTC daily**, on pushes/PRs and manually. Schedules may be delayed by GitHub. The visible capture time marks the start of a successful collection. Manual runs offer `refresh_data`. PR builds are offline.
 
-The collector makes two requests per configured company sequentially, at least one second apart, using:
+The collector requests two files per company sequentially, at least one second apart. Temporary connection failures and selected server errors get up to two retries with backoff. The collector identifies itself with the following user agent.
 
 ```
 CoolCode FilingDelta Jeffrey Dyer jeffdyer@gmail.com
@@ -42,23 +42,23 @@ CoolCode FilingDelta Jeffrey Dyer jeffdyer@gmail.com
 
 This identifies the app and contact under SEC fair access and remains well below the SEC's 10 requests/second limit. `SEC_USER_AGENT` can override the identity for a fork; it must include a contact email. No secret is required for this deployment.
 
-All responses for every configured company must parse and validate before a new snapshot is written. HTTP failures, invalid CIKs, malformed values or empty company results abort the refresh. The deployment and committed prior capture remain unchanged. Source response hashes identify the fetched inputs; the published data is a filtered normalized derivative, not the full raw API responses.
+All responses for every configured company must parse and validate before a new snapshot is written. Persistent HTTP failures, invalid CIKs, malformed values or empty company results abort the refresh. The deployment and committed prior capture remain unchanged. Source response hashes identify the fetched inputs; the published data is a filtered normalized derivative, not the full raw API responses.
 
-`data/history/<UTC-timestamp>.json` holds each successful capture, and `data/index.json` selects the latest. The latest 90 successful captures are published in the date selector; older committed captures remain retrievable through Git history. This bounds the static site size while preserving the filing-level history within each snapshot. The workflow validates data, runs unit checks and browser smoke tests, and only then commits the data update and publishes. Git history additionally preserves changes. A new app initially has one collection capture; source filing history can already be much older.
+The UTC timestamp marks the start of each collection. Older schema 1 captures contain all companies inline. Schema 2 stores a small directory and dated SEC source receipts in `data/history/<UTC-timestamp>.json`. Each digest identifies a gzip-compressed JSON record in `data/companies/<digest>.bin`. Unchanged records are reused across dates and removed only after their last reference expires. The browser uses DecompressionStream to open one selected record at a time. The company JSON export combines the record with its dated receipts. The index in `data/index.json` selects the latest. The latest 90 successful captures are published in the date selector; older committed captures remain retrievable through Git history. This bounds the static site size while preserving the filing-level history within each snapshot. The workflow validates data, runs unit checks and browser smoke tests, and only then commits the data update and publishes. Git history additionally preserves changes. A new app initially has one collection capture; source filing history can already be much older.
 
 ## Add companies to the watchlist
 
 Edit `COMPANIES` in `scripts/collect.py`. Each entry is `("10-digit SEC CIK", "country label", "display name")`; keep the CIK as a quoted string with leading zeroes. Find it on the company's SEC EDGAR company page. Do not put a stock ticker in the CIK field or repeat an existing CIK.
 
-After committing to `main`, either wait for the next daily collection or open **Actions → Filing Delta · Collect, check and publish → Run workflow**, select **main**, enable **Refresh the configured SEC company watchlist before publishing** (`refresh_data`), and run it. An ordinary push rebuilds the existing snapshot; it does not fetch newly added companies.
+Pushing a collector or watchlist change to main triggers a refresh. Other pushes build offline. To refresh manually, open **Actions → Filing Delta · Collect, check and publish → Run workflow**, select **main** and enable **Refresh the configured SEC company watchlist before publishing**.
 
-On a successful refresh, names, tickers, selected financial concepts, filing links, counts and filters populate automatically from SEC data. Earlier captures retain their original company coverage. The initial watchlist contains six companies, but collection and validation do not impose that count.
+On a successful refresh, names, tickers, selected financial concepts, filing links, counts and filters populate automatically from SEC data. Earlier captures retain their original company coverage. Optional search aliases such as RBC and Google live in web/directory.mjs. They do not change filing identities.
 
 A new company must have usable SEC Submissions and Company Facts data for this tool's selected concepts and periods. A Canadian listing alone does not establish that SEC data exists. A bad CIK, failed response or company with no usable selected facts stops the refresh and preserves the last good published capture; the failed Actions step identifies the problem. Larger lists increase collection time and published snapshot size.
 
 ## Privacy and browser behavior
 
-Searches and filters run locally over the static data. No API key, financial account, pasted query or uploaded file is requested. No preferences are stored. CSV and JSON exports are browser downloads. Source links go to the SEC. The shared CoolCode visit-counter script records aggregate tool opens, not searches or financial selections.
+Typed searches and filters run locally. Opening a company downloads its saved records from the site. A shareable link includes its public CIK and collection date, so the host can see those on a page request. No API key, financial account, pasted query or uploaded file is requested. No preferences are stored. CSV and JSON exports are browser downloads. Source links go to the SEC. The shared CoolCode visit-counter script records aggregate tool opens, not searches or financial selections.
 
 ## Develop and verify
 

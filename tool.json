@@ -1,7 +1,7 @@
 {
   "id": "filingdelta",
   "title": "Filing Delta",
-  "description": "Compare reported financial periods and trace changed values back to SEC filings.",
+  "description": "Search Canadian and US companies by name or ticker. Compare revenue, profit and assets across years and trace changes to the original SEC filings.",
   "category": "money",
   "tags": [
     "sec",

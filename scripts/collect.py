@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Collect a small, identified SEC sample. Never replace good data on failure."""
+"""Collect an identified SEC sample. Never replace good data on failure."""
+import gzip
 import hashlib
+from urllib.error import HTTPError, URLError
 import json
 import math
 import os
@@ -44,6 +46,88 @@ COMPANIES = [
     ("0001326801", "United States", "Meta Platforms"),             # META
     ("0000077476", "United States", "PepsiCo"),                    # PEP
     ("0000804328", "United States", "Qualcomm"),                   # QCOM
+    # Additional SEC filers
+    ("0001086888", "Canada", "Manulife Financial"),  # MFC
+    ("0000016875", "Canada", "Canadian Pacific Kansas City"),  # CP
+    ("0000895728", "Canada", "Enbridge"),  # ENB
+    ("0001232384", "Canada", "TC Energy"),  # TRP
+    ("0001475260", "Canada", "Cenovus Energy"),  # CVE
+    ("0000049938", "Canada", "Imperial Oil"),  # IMO
+    ("0001666175", "Canada", "Fortis"),  # FTS
+    ("0001174169", "Canada", "Algonquin Power & Utilities"),  # AQN
+    ("0000868675", "Canada", "TELUS"),  # TU
+    ("0000733099", "Canada", "Rogers Communications"),  # RCI
+    ("0001002638", "Canada", "OpenText"),  # OTEX
+    ("0001075124", "Canada", "Thomson Reuters"),  # TRI
+    ("0001061574", "Canada", "CGI"),  # GIB
+    ("0001748797", "Canada", "BRP"),  # DOO
+    ("0001937926", "Canada", "Brookfield Asset Management"),  # BAM
+    ("0001001085", "Canada", "Brookfield Corporation"),  # BN
+    ("0001756607", "Canada", "Equinox Gold"),  # EQX
+    ("0000002809", "Canada", "Agnico Eagle Mines"),  # AEM
+    ("0000756894", "Canada", "Barrick Mining"),  # B
+    ("0000701818", "Canada", "Kinross Gold"),  # KGC
+    ("0001178819", "Canada", "Alamos Gold"),  # AGI
+    ("0001456346", "Canada", "Franco-Nevada"),  # FNV
+    ("0000771992", "Canada", "Pan American Silver"),  # PAAS
+    ("0000886986", "Canada", "Teck Resources"),  # TECK
+    ("0001322422", "Canada", "Hudbay Minerals"),  # HBM
+    ("0000749098", "Canada", "Magna International"),  # MGA
+    ("0001061894", "Canada", "Gildan Activewear"),  # GIL
+    ("0000913353", "Canada", "Colliers"),  # CIGI
+    ("0001823306", "Canada", "Lightspeed Commerce"),  # LSPD
+    ("0001829959", "Canada", "Docebo"),  # DCBO
+    ("0001397187", "Canada", "lululemon"),  # LULU
+    ("0001690511", "Canada", "Canada Goose"),  # GOOS
+    ("0001402388", "Canada", "West Fraser Timber"),  # WFG
+    ("0001173382", "Canada", "CAE"),  # CAE
+    ("0001588823", "Canada", "TFI International"),  # TFII
+    ("0001131383", "Canada", "Stantec"),  # STN
+    ("0000885590", "Canada", "Bausch Health"),  # BHC
+    ("0001279495", "Canada", "Baytex Energy"),  # BTE
+    ("0001683541", "Canada", "Aurora Cannabis"),  # ACB
+    ("0001737927", "Canada", "Canopy Growth"),  # CGC
+    ("0001030894", "Canada", "Celestica"),  # CLS
+    ("0001067983", "United States", "Berkshire Hathaway"),  # BRK-B
+    ("0001045810", "United States", "NVIDIA"),  # NVDA
+    ("0001318605", "United States", "Tesla"),  # TSLA
+    ("0000002488", "United States", "Advanced Micro Devices"),  # AMD
+    ("0000050863", "United States", "Intel"),  # INTC
+    ("0000051143", "United States", "IBM"),  # IBM
+    ("0001341439", "United States", "Oracle"),  # ORCL
+    ("0001108524", "United States", "Salesforce"),  # CRM
+    ("0001065280", "United States", "Netflix"),  # NFLX
+    ("0001543151", "United States", "Uber"),  # UBER
+    ("0001559720", "United States", "Airbnb"),  # ABNB
+    ("0001633917", "United States", "PayPal"),  # PYPL
+    ("0001403161", "United States", "Visa"),  # V
+    ("0001141391", "United States", "Mastercard"),  # MA
+    ("0000019617", "United States", "JPMorgan Chase"),  # JPM
+    ("0000070858", "United States", "Bank of America"),  # BAC
+    ("0000886982", "United States", "Goldman Sachs"),  # GS
+    ("0000004962", "United States", "American Express"),  # AXP
+    ("0000021344", "United States", "Coca-Cola"),  # KO
+    ("0000063908", "United States", "McDonald’s"),  # MCD
+    ("0000829224", "United States", "Starbucks"),  # SBUX
+    ("0000104169", "United States", "Walmart"),  # WMT
+    ("0000909832", "United States", "Costco"),  # COST
+    ("0000354950", "United States", "Home Depot"),  # HD
+    ("0000320187", "United States", "Nike"),  # NKE
+    ("0000037996", "United States", "Ford"),  # F
+    ("0001467858", "United States", "General Motors"),  # GM
+    ("0000018230", "United States", "Caterpillar"),  # CAT
+    ("0000093410", "United States", "Chevron"),  # CVX
+    ("0000078003", "United States", "Pfizer"),  # PFE
+    ("0000200406", "United States", "Johnson & Johnson"),  # JNJ
+    ("0000059478", "United States", "Eli Lilly"),  # LLY
+    ("0000080424", "United States", "Procter & Gamble"),  # PG
+    ("0000732717", "United States", "AT&T"),  # T
+    ("0000732712", "United States", "Verizon"),  # VZ
+    ("0001571996", "United States", "Dell Technologies"),  # DELL
+    ("0001730168", "United States", "Broadcom"),  # AVGO
+    ("0000723125", "United States", "Micron Technology"),  # MU
+    ("0000106040", "United States", "Western Digital"),  # WDC
+    ("0001713445", "United States", "Reddit"),  # RDDT
 ]
 CONCEPTS = {
     "us-gaap": {
@@ -129,6 +213,23 @@ def normalize(cik, country, display_name, submissions, companyfacts, captured_at
 
 
 def fetch(url):
+    for attempt in range(3):
+        try:
+            return fetch_once(url)
+        except (HTTPError, URLError, TimeoutError, ConnectionError) as error:
+            if attempt == 2 or (isinstance(error, HTTPError) and error.code not in (500, 502, 503, 504)):
+                raise
+            delay = 5 * (2 ** attempt)
+            if isinstance(error, HTTPError) and error.headers.get("Retry-After"):
+                value = error.headers["Retry-After"]
+                if not value.isdecimal() or int(value) > 120:
+                    raise
+                delay = max(delay, int(value))
+            print(f"Transient SEC error {error}. Retrying in {delay}s", flush=True)
+            time.sleep(delay)
+
+
+def fetch_once(url):
     request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     with urlopen(request, timeout=90) as response:
         content = response.read(40_000_001)
@@ -155,6 +256,21 @@ def validate_companies(companies):
         seen.add(cik)
 
 
+def store_company(folder, company):
+    """Share identical records across dates while retaining each pair of SEC receipts."""
+    details = {k: v for k, v in company.items() if k not in ("capturedAt", "sources")}
+    raw = json.dumps(details, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+    # Binary extension avoids a host treating the gzip container as HTTP content encoding.
+    payload = gzip.compress(raw, compresslevel=6, mtime=0)
+    digest = hashlib.sha256(payload).hexdigest()
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / (digest + ".bin")
+    if not path.exists():
+        path.write_bytes(payload)
+    entry = {k: company[k] for k in ("cik", "displayName", "name", "country", "tickers", "sources")}
+    return dict(entry, digest=digest, filingCount=len(company["filings"]))
+
+
 def collect():
     validate_companies(COMPANIES)
     if "@" not in USER_AGENT or len(USER_AGENT) < 20:
@@ -169,9 +285,11 @@ def collect():
         facts, f_source = fetch(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json")
         time.sleep(1)
         companies.append(normalize(cik, country, name, submissions, facts, captured_at, [s_source, f_source]))
-    result = {"schemaVersion": 1, "capturedAt": captured_at, "periodsFrom": "2018-01-01", "companies": companies}
     folder = ROOT / "data"
     folder.mkdir(exist_ok=True)
+    records = folder / "companies"
+    result = {"schemaVersion": 2, "capturedAt": captured_at, "periodsFrom": "2018-01-01",
+              "companies": [store_company(records, company) for company in companies]}
     history = folder / "history"
     history.mkdir(exist_ok=True)
     filename = now.strftime("%Y-%m-%dT%H%M%SZ") + ".json"
@@ -190,6 +308,14 @@ def collect():
     # Older committed captures remain available through git history, keeping Pages small.
     for old in all_captures[MAX_PUBLISHED_CAPTURES:]:
         (history / old).unlink()
+    used = set()
+    for name in captures:
+        saved = json.loads((history / name).read_text())
+        if saved["schemaVersion"] == 2:
+            used.update(entry["digest"] for entry in saved["companies"])
+    for record in records.glob("*.bin"):
+        if record.stem not in used:
+            record.unlink()
     print(f"Retained {path.relative_to(ROOT)} with {len(companies)} companies", flush=True)
 
 
