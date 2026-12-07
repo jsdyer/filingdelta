@@ -111,6 +111,19 @@ function showCompany(record){
   history.replaceState(null,'',url);
   $('previousPeriod').replaceChildren();
   $('companyName').textContent=company.displayName;$('companyMeta').textContent=company.country+' / SEC REPORTING COMPANY';
+  const banks = {
+    "0001000275": "Royal Bank of Canada",
+    "0000947263": "TD Bank Group",
+    "0000927971": "Bank of Montreal",
+    "0001045520": "Canadian Imperial Bank of Commerce",
+    "0000009631": "Bank of Nova Scotia (The)"
+};
+  const bank=banks[company.cik];
+  $('bankContext').hidden=!bank;
+  if(bank){
+    $('bankLink').href='https://coolcode.ca/obsiledger/#'+new URLSearchParams({firm:bank,metric:'1'});
+    $('bankLink').textContent='See '+bank+' in OBSI Ledger';
+  }else $('bankLink').removeAttribute('href');
   $('companyIdentity').textContent=`${company.name} · CIK ${company.cik}`;
   $('companySource').href=`https://www.sec.gov/edgar/browse/?CIK=${company.cik}&owner=exclude`;
   const ordered=orderedMetrics(company.metrics);

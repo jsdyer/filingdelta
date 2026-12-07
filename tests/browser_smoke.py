@@ -32,6 +32,7 @@ def main():
                 page.locator('[data-cik="0001594805"]').wait_for()
                 page.locator('[data-cik="0001594805"]').click()
                 assert page.locator('#companyName').inner_text() == 'Shopify'
+                assert page.locator('#bankContext').is_hidden()
                 assert page.locator('#currentValue').inner_text().startswith('USD ')
                 assert page.locator('#periodRows tr').count() > 0
                 page.locator('#companySearch').fill('Royal')
@@ -39,6 +40,7 @@ def main():
                 page.locator('[data-cik="0001000275"]').click()
                 expect(page.locator('#companyName')).to_have_text('Royal Bank of Canada')
                 assert page.locator('#companyName').inner_text() == 'Royal Bank of Canada'
+                assert 'Royal+Bank+of+Canada' in page.locator('#bankLink').get_attribute('href')
                 assert page.locator('#unit').input_value() == 'CAD'
                 assert page.locator('#metric').input_value() == 'ifrs-full:Revenue'
                 assert page.locator('#currentValue').inner_text().startswith('CAD ')

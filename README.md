@@ -3,7 +3,7 @@
 A public, browser-based SEC EDGAR explorer at [coolcode.ca/filingdelta/](https://coolcode.ca/filingdelta/). Compare reported financial periods, inspect different values reported for an identical period, and follow the original filings. No API key or financial account is needed.
 
 <!-- coolcode:guide -->
-Search Canadian and US companies by name, ticker or SEC company number. Try RBC, select annual revenue in Canadian dollars and compare two years. Under “When the same figure changes”, open a year to see how different filings described that same period. A changed amount can reflect an accounting change or a correction. Coverage varies by company and collection date.
+Search Canadian and US companies by name, ticker or SEC company number. Try RBC, select annual revenue in Canadian dollars and compare two years. Under “When the same figure changes”, open a year to see how different filings described that same period. A changed amount can reflect an accounting change or a correction. Coverage varies by company and collection date. Five Canadian banks also link to their complaint records in OBSI Ledger.
 <!-- /coolcode:guide -->
 
 ## What works
@@ -17,6 +17,8 @@ Search Canadian and US companies by name, ticker or SEC company number. Try RBC,
 - Select an earlier retained collection capture, export a company JSON receipt and inspect source-response SHA-256 hashes.
 
 For an interesting comparison, select **Royal Bank of Canada → Revenue → CAD → Annual**. Some exact periods have different values across filings; open the linked original reports to establish the accounting explanation. The first capture also contains historical SEC filing facts. These records do **not** imply the tool has been collecting since 2018.
+
+The optional OBSI cross-links use exact SEC company numbers in web/app.mjs. Verify each banking row in OBSI Ledger and update both projects when adding a match. OBSI counts and consolidated financial statements cover different activities and periods. No complaint rate is inferred.
 
 ## Sources and limitations
 
