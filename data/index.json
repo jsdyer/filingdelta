@@ -1,7 +1,11 @@
 {
   "schemaVersion": 1,
-  "latest": "history/2026-12-17T152321Z.json",
+  "latest": "history/2026-12-18T105339Z.json",
   "captures": [
+    {
+      "path": "history/2026-12-18T105339Z.json",
+      "label": "2026-12-18T105339Z"
+    },
     {
       "path": "history/2026-12-17T152321Z.json",
       "label": "2026-12-17T152321Z"
