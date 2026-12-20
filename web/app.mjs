@@ -99,12 +99,15 @@ async function selectCompany(entry){
   }catch(error){failed(sequence,error);}
 }
 function showCompany(record){
+  const firstLoad=!company;
   company=record;
   shownFilings=9;
   for(const button of $('companies').querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.cik===company.cik));
   const url=new URL(location.href);
+  const shared=firstLoad && url.searchParams.has('fdMetric') ? new URLSearchParams(url.search) : null;
   url.searchParams.set('cik',company.cik);
   url.searchParams.set('capture',activeCapturePath.slice(8,-5));
+  for(const key of pairKeys)url.searchParams.delete(key);
   $('companyLink').href=url.pathname+url.search+'#workspace';
   // Ordinary bookmarks follow the newest data. Explicit dated links stay pinned.
   if(activeCapturePath===manifest.latest&&!new URL(location.href).searchParams.has('capture'))url.searchParams.delete('capture');
@@ -130,7 +133,41 @@ function showCompany(record){
   options('metric',ordered.map(m=>[m.id,metricLabel(m)]));
   options('filingForm',[['all','All selected forms'],...[...new Set(company.filings.map(f=>f.form))].sort().map(f=>[f,f])]);
   selectMetric();renderFilings();renderProvenance();
+  if(shared){
+    const restored=restorePair(shared);
+    if(!restored){
+      $('metric').selectedIndex=0;
+      $('previousPeriod').replaceChildren();
+      selectMetric();
+      $('copyResult').textContent='The linked comparison is unavailable in this collection. Showing the default periods.';
+    }
+    if(location.hash==='#comparison')$('comparison').scrollIntoView({block:'start',behavior:'instant'});
+  }
 }
+// Only the explicit comparison link pins the measure and pair. Search text stays local.
+const pairKeys=['fdMetric','fdUnit','fdBasis','fdPeriod','fdBase'];
+const pairFields=['metric','unit','periodType','currentPeriod','previousPeriod'];
+function pairURL(){
+  const url=new URL(location.pathname,location.origin);
+  url.searchParams.set('capture',activeCapturePath.slice(8,-5));
+  url.searchParams.set('cik',company.cik);
+  pairFields.forEach((id,i)=>url.searchParams.set(pairKeys[i],$(id).value));
+  url.hash='comparison';
+  return url;
+}
+function restorePair(params){
+  if(params.get('capture')!==activeCapturePath.slice(8,-5)||params.get('cik')!==company.cik)return false;
+  const actions=[selectMetric,selectUnit,selectType,selectCurrent,renderComparison];
+  for(const [i,id] of pairFields.entries()){
+    const value=params.get(pairKeys[i]);
+    if(![...$(id).options].some(o=>o.value===value))return false;
+    $(id).value=value;
+    actions[i]();
+  }
+  history.replaceState(null,'',pairURL());
+  return true;
+}
+
 function selectMetric(){metric=company.metrics.find(m=>m.id===$('metric').value);options('unit',[...new Set(metric.facts.map(f=>f.unit))].sort().map(v=>[v,v]));$('conceptDescription').textContent=metric.id;$('conceptDescription').title=metric.description||'';selectUnit();}
 function selectUnit(){const all=periodsFor(metric,$('unit').value);const available=new Set(all.map(p=>p.type));options('periodType',Object.keys(typeLabels).filter(k=>available.has(k)).map(k=>[k,typeLabels[k]]));selectType();}
 function selectType(){shownPeriods=12;shownChanges=6;periods=periodsFor(metric,$('unit').value).filter(p=>p.type===$('periodType').value);options('currentPeriod',periods.map(p=>[p.key,periodLabel(p)]));selectCurrent();renderHistory();renderChanges();}
@@ -143,42 +180,128 @@ function renderComparison(){
     $(prefix+'Details').textContent=point?`${periodDescription(point)}. Latest report: ${point.last.form}, filed ${date(point.last.filed)}.`:'No second period on this basis.';
     setSource(prefix+'Source',point?.last);
   }
+  $('swap').disabled=!previous;
+  $('copyPair').disabled=!current;
+  $('copyResult').replaceChildren();
+  if(new URL(location.href).searchParams.has('fdMetric')){
+    const url=pairURL();
+    url.hash=location.hash;
+    history.replaceState(null,'',url);
+  }
+  updateHighlights();
   const delta=difference(current,previous);
   $('deltaValue').textContent=delta?`${delta.amount>0?'+':''}${compactNumber(delta.amount,current.unit)}`:'Not comparable';
+  $('chartPair').textContent=current&&previous?
+    `A (${current.end}) − B (${previous.end}) = ${$('deltaValue').textContent}`:'No second period on this basis.';
   $('deltaDetails').textContent=delta?(delta.percent===null?'No percentage: the comparison value is zero.':`${delta.percent>0?'+':''}${delta.percent.toFixed(2)}% of the absolute comparison value.`):'Choose two unambiguous periods of similar duration in the same currency.';
-  $('comparisonNote').textContent=current?.ambiguous||previous?.ambiguous?'At least one filing reports multiple values for this exact period. Inspect the source; a numeric difference is intentionally withheld.':'Values come from the latest filing in this capture for each period, which may differ from what was first reported. Compare the exact dates and accounting context before interpreting a change.';
+  const ambiguous=current?.value===null||previous?.value===null;
+  $('comparisonNote').textContent=ambiguous?
+    'The latest filing for one or both periods reports multiple values for this exact period. Inspect the source. The difference is withheld.':
+    current?.ambiguous||previous?.ambiguous?
+      'An earlier filing reported multiple values for this period. The comparison uses the latest reported values. Check the original filings for context.':
+      'Values come from the latest filing in this capture for each period, which may differ from what was first reported. Compare the exact dates and accounting context before interpreting a change.';
+}
+function updateHighlights(){
+  for(const item of document.querySelectorAll('[data-period]')){
+    const state=item.dataset.period===$('currentPeriod').value?'selected':
+      item.dataset.period===$('previousPeriod').value?'relative':'';
+    item.dataset.role=state;
+    if(item.classList.contains('bar-row')){
+      item.setAttribute('aria-pressed',String(state==='selected'));
+      item.querySelector('.point-flag').textContent=state==='selected'?'A':state==='relative'?'B':'';
+    }
+  }
+}
+function choosePoint(point){
+  const old=$('currentPeriod').value;
+  const reverse=point.key===$('previousPeriod').value;
+  $('currentPeriod').value=point.key;
+  selectCurrent();
+  if(reverse){
+    $('previousPeriod').value=old;
+    renderComparison();
+  }
+}
+function showChanged(period){
+  const index=periods.filter(p=>p.changed).findIndex(p=>p.key===period.key);
+  if(index<0)return;
+  if(index>=shownChanges){shownChanges=Infinity;renderChanges();}
+  const item=$('changes').querySelectorAll('details')[index];
+  item.open=true;
+  item.querySelector('summary').focus({preventScroll:true});
+  item.parentElement.scrollIntoView({block:'start'});
 }
 function renderHistory(){
-  const chart=$('chart');chart.replaceChildren();const points=periods.filter(p=>p.value!==null).slice(0,10).reverse();
-  if(!points.length){chart.append(el('p','No unambiguous figures for this selection.'));}else{
-    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 700 190');svg.setAttribute('role','img');svg.setAttribute('aria-label',`${metricLabel(metric)}, ${$('unit').value}, latest reported values for ${points.length} periods`);
-    const max=Math.max(...points.map(p=>Math.abs(p.value)),1),hasNegative=points.some(p=>p.value<0),zero=hasNegative?92:145,scale=(hasNegative?65:110)/max,width=650/points.length;
-    const line=document.createElementNS(ns,'line');for(const[k,v]of Object.entries({x1:25,y1:zero,x2:685,y2:zero,class:'zero'}))line.setAttribute(k,v);svg.append(line);
-    points.forEach((p,i)=>{const x=29+i*width,height=Math.abs(p.value)*scale;const rect=document.createElementNS(ns,'rect');for(const[k,v]of Object.entries({x:x+width*.17,y:p.value>=0?zero-height:zero,width:width*.58,height:Math.max(height,1),rx:2,class:'bar'}))rect.setAttribute(k,v);const title=document.createElementNS(ns,'title');title.textContent=`${periodLabel(p)}: ${exact(p.value,p.unit)}`;rect.append(title);svg.append(rect);
-      const value=document.createElementNS(ns,'text');value.textContent=compactNumber(p.value);value.setAttribute('x',x+width*.46);value.setAttribute('y',p.value>=0?zero-height-7:zero+height+13);value.setAttribute('text-anchor','middle');svg.append(value);
-      const label=document.createElementNS(ns,'text');label.textContent=p.end.slice(0,7);label.setAttribute('x',x+width*.46);label.setAttribute('y',181);label.setAttribute('text-anchor','middle');label.setAttribute('class','axis-label');svg.append(label);
-    });chart.append(svg);
+  const chart=$('chart');chart.replaceChildren();
+  const points=periods.filter(p=>p.value!==null).slice(0,10);
+  $('chartScope').textContent=points.length ?
+    'Latest reported values · '+$('unit').value+' · '+points.length+(points.length===1?' period':' most recent periods with a single latest value') : '';
+  $('chartKey').hidden=!points.length;
+  if(!points.length)chart.append(el('p','No unambiguous figures for this selection.'));
+  const min=Math.min(0,...points.map(p=>p.value)),max=Math.max(0,...points.map(p=>p.value));
+  const range=max-min||1;
+  chart.style.setProperty('--zero',(-min/range*100)+'%');
+  for(const point of points){
+    const row=el('button',undefined,'bar-row');
+    row.type='button';row.dataset.period=point.key;
+    const label=periodLabel(point)+' · '+exact(point.value,point.unit);
+    row.title=label;
+    row.setAttribute('aria-label','Select '+label);
+    const track=el('span',undefined,'plot');
+    const bar=el('span',undefined,'bar');
+    bar.style.width=(100*Math.abs(point.value)/range)+'%';
+    bar.style.left=(100*(Math.min(0,point.value)-min)/range)+'%';
+    track.append(bar);
+    row.append(el('span','','point-flag'),el('span',point.end,'point-end'),track,el('span',compactNumber(point.value),'point-value'));
+    row.addEventListener('click',()=>choosePoint(point));
+    chart.append(row);
   }
   const body=$('periodRows');body.replaceChildren();
   for(const p of periods.slice(0,shownPeriods)){
     const row=el('tr'),pCell=el('td',p.end);pCell.append(el('small',p.start?`${p.start} · ${durationDays(p.start,p.end)} days`:'Point in time'));
+    row.dataset.period=p.key;
     const value=el('td',exact(p.value,p.unit));const filed=el('td',p.last.filed);filed.append(el('small',p.last.form));
-    const evidence=el('td');evidence.append(link('Source ↗',p.last.url));if(p.changed)evidence.append(el('small',p.ambiguous?'Ambiguous values':'Changed across filings','change-badge'));else evidence.append(el('small',`${p.filingCount} filing${p.filingCount===1?'':'s'}`));row.append(pCell,value,filed,evidence);body.append(row);
+    const evidence=el('td');evidence.append(link('Source',p.last.url));if(p.changed){
+      const inspect=el('button',p.ambiguous?'Review ambiguity ↓':'Inspect changes ↓','change-badge');
+      inspect.type='button';
+      inspect.setAttribute('aria-label','Inspect reported values for '+periodLabel(p));
+      inspect.addEventListener('click',()=>showChanged(p));
+      evidence.append(inspect);
+    }else evidence.append(el('small',`${p.filingCount} filing${p.filingCount===1?'':'s'}`));row.append(pCell,value,filed,evidence);body.append(row);
   }
+  updateHighlights();
   $('morePeriods').hidden=periods.length<=shownPeriods;$('morePeriods').textContent=`Show all ${periods.length} periods ↓`;
 }
 function renderChanges(){
   const changed=periods.filter(p=>p.changed),container=$('changes');container.replaceChildren();$('changesCount').textContent=`${changed.length} changed period${changed.length===1?'':'s'}`;
+  $('trace').textContent=changed.length ? $('changesCount').textContent+' ↓' : 'See recent filings ↓';
+  $('trace').href=changed.length ? '#changesTitle' : '#filingsTitle';
   if(!changed.length){container.append(el('div','No differing values found for this concept, currency and period basis in the retained SEC records. This does not establish that no restatements occurred.','empty'));return;}
   for(const p of changed.slice(0,shownChanges)){
     const card=el('article',undefined,'change-card');card.append(el('span',p.ambiguous?'CONTEXT NEEDS REVIEW':'EXACT PERIOD / DIFFERENT VALUES','eyebrow'),el('h3',periodLabel(p)));
     const values=el('div',undefined,'change-values');values.append(el('span',compactNumber(p.firstValue)),el('span','→'),el('span',compactNumber(p.value)));card.append(values,el('p',`${p.unit} · ${p.filingCount} filings · First: ${p.first.filed} · Latest: ${p.last.filed}`));
-    const details=el('details');details.append(el('summary','Inspect reported values & filings'));const list=el('ul');for(const r of p.records){const item=el('li',`${r.filed} · ${exact(r.value,r.unit)} · `);item.append(link(r.form+' ↗',r.url));list.append(item);}details.append(list);card.append(details);container.append(card);
+    const details=el('details');details.append(el('summary','Inspect reported values & filings'));const list=el('ul');for(const r of p.records){const item=el('li',`${r.filed} · ${exact(r.value,r.unit)} · `);item.append(link(r.form,r.url));list.append(item);}details.append(list);card.append(details);container.append(card);
   }
   if(changed.length>shownChanges){const more=el('button',`Show all ${changed.length} changed periods ↓`,'text-button');more.type='button';more.addEventListener('click',()=>{shownChanges=Infinity;renderChanges();});container.append(more);}
 }
-function renderFilings(){const all=company.filings.filter(f=>$('filingForm').value==='all'||f.form===$('filingForm').value),container=$('filings');container.replaceChildren();for(const f of all.slice(0,shownFilings)){const card=el('article',undefined,'filing-card'),top=el('div',undefined,'filing-card-top');top.append(el('span',f.form,'filing-form'),el('time',date(f.filed)));card.append(top,el('p',f.period?`Report period: ${f.period}`:'Report period not supplied'),el('small',f.accession),link('Read original filing ↗',f.url));container.append(card);}if(!all.length)container.append(el('p','No filings of this form in the recent submission window.','empty'));$('moreFilings').hidden=all.length<=shownFilings;$('moreFilings').textContent=`Show more (${Math.max(0,all.length-shownFilings)} remaining) ↓`;}
-function renderProvenance(){const box=$('provenance');box.replaceChildren(el('p',`Selected company source receipts · Collection started ${company.capturedAt}`));for(const source of company.sources){const p=el('p');p.append(link(source.url.includes('companyfacts')?'Company Facts JSON ↗':'Submissions JSON ↗',source.url),el('br'),el('code',`SHA-256 ${source.sha256}`));box.append(p);}}
+function renderFilings(){const all=company.filings.filter(f=>$('filingForm').value==='all'||f.form===$('filingForm').value),container=$('filings');container.replaceChildren();for(const f of all.slice(0,shownFilings)){const card=el('article',undefined,'filing-card'),top=el('div',undefined,'filing-card-top');top.append(el('span',f.form,'filing-form'),el('time',date(f.filed)));card.append(top,el('p',f.period?`Report period: ${f.period}`:'Report period not supplied'),el('small',f.accession),link('Read original filing',f.url));container.append(card);}if(!all.length)container.append(el('p','No filings of this form in the recent submission window.','empty'));$('moreFilings').hidden=all.length<=shownFilings;$('moreFilings').textContent=`Show more (${Math.max(0,all.length-shownFilings)} remaining) ↓`;}
+function renderProvenance(){const box=$('provenance');box.replaceChildren(el('p',`Selected company source receipts · Collection started ${company.capturedAt}`));for(const source of company.sources){const p=el('p');p.append(link(source.url.includes('companyfacts')?'Company Facts JSON':'Submissions JSON',source.url),el('br'),el('code',`SHA-256 ${source.sha256}`));box.append(p);}}
+$('swap').addEventListener('click',()=>{
+  const previous=periods.find(p=>p.key===$('previousPeriod').value);
+  if(previous)choosePoint(previous);
+});
+$('copyPair').addEventListener('click',async()=>{
+  const url=pairURL().href;
+  try{
+    await navigator.clipboard.writeText(url);
+    if(pairURL().href===url)$('copyResult').textContent='Comparison link copied.';
+  }catch{
+    if(pairURL().href!==url)return;
+    const a=el('a','Open or copy this comparison');
+    a.href=url;
+    $('copyResult').replaceChildren(a);
+  }
+});
 $('companySearch').addEventListener('input',renderCompanies);
 $('country').addEventListener('change',renderCompanies);
 $('companySearch').addEventListener('keydown',event=>{

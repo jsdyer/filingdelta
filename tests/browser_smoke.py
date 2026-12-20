@@ -2,6 +2,7 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import os
 import shutil
 import tempfile
 import threading
@@ -24,7 +25,7 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             with sync_playwright() as p:
-                browser = p.chromium.launch()
+                browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
                 page = browser.new_page(viewport={"width": 1280, "height": 1000})
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
@@ -50,8 +51,25 @@ def main():
                 assert page.locator('#currentSource').get_attribute('href').startswith('https://www.sec.gov/Archives/')
                 page.locator('#periodType').select_option('annual')
                 assert page.locator('#changes .change-card').count() > 0
+                bar = page.locator('#chart .bar-row').nth(2)
+                selected = bar.get_attribute('data-period')
+                baseline = page.locator('#previousPeriod').input_value()
+                bar.click()
+                expect(page.locator('#currentPeriod')).to_have_value(selected)
+                page.locator('#swap').click()
+                expect(page.locator('#currentPeriod')).to_have_value(baseline)
+                expect(page.locator('#previousPeriod')).to_have_value(selected)
+                page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
+                page.locator('#copyPair').click()
+                pinned = page.locator('#copyResult a').get_attribute('href')
+                page.goto(pinned)
+                expect(page.locator('#previousPeriod')).to_have_value(selected)
+                expect(page.locator('#currentPeriod')).to_have_value(baseline)
                 page.locator('#changes details').first.click()
                 assert page.locator('#changes details').first.get_attribute('open') is not None
+                page.locator('#changes details summary').first.click()
+                page.locator('#periodRows .change-badge').first.click()
+                expect(page.locator('#changes details[open] summary').first).to_be_focused()
                 with page.expect_download() as download:
                     page.locator('#exportCSV').click()
                 assert download.value.suggested_filename.endswith('.csv')

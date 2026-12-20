@@ -11,7 +11,8 @@ Search Canadian and US companies by name, ticker or SEC company number. Try RBC,
 - Search the curated company sample by name, ticker or SEC CIK.
 - Select a US GAAP or IFRS financial concept and a reporting currency. Revenue aliases remain distinct concepts; the most recently reported revenue concept is the default.
 - Compare two annual, roughly quarterly, half-year, nine-month or point-in-time periods. Exact start/end dates remain visible. Different currencies or duration types are not combined.
-- Inspect a chart and ledger of latest reported values. Download all underlying filing-level facts for the current filter as CSV.
+- Choose a bar from the ten most recent unambiguous periods to set period A. Choose B in the comparison controls or use the swap button to reverse the difference. Both periods are marked in the chart and ledger.
+- Copy a comparison link to pin the company, capture, measure, currency, period basis and exact dates while that capture is available. From a changed row in the ledger, jump to the filings for that period. Download all underlying filing-level facts for the current filter as CSV.
 - Inspect different values reported for **the same company, taxonomy/concept, currency, start and end dates**. Expand each period to see the original filing links.
 - Filter recent financial filings by form, including 10-K, 10-Q, 20-F, 40-F, 6-K, 8-K and their amendments.
 - Select an earlier retained collection capture, export a company JSON receipt and inspect source-response SHA-256 hashes.
